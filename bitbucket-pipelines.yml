@@ -1,0 +1,29 @@
+pipelines:
+  branches:
+     ai:
+       - step:
+           name: Build Docker Image
+           caches:
+             - docker
+           services:
+             - docker
+           script:
+            - echo "Building Docker image for ${image_repo}"
+            - docker login --username $docker_username --password $docker_password
+            - docker build -t ${image_repo}:latest .
+            - docker push ${image_repo}
+            
+       - step:
+           name: Deployment
+           services:
+             - docker          
+           script:
+             - echo "Execute Stack Upgrade"
+             - pipe: atlassian/ssh-run:0.8.1
+               variables:
+                  SSH_USER: '$ssh_user'
+                  SERVER: '$target_server'
+                  SSH_KEY: '$ssh_key'
+                  MODE: 'command'
+                  COMMAND: 'docker stack deploy --compose-file ${customer_docker_compose_file} ${customer_stack_name} --with-registry-auth;sleep 5;docker service update --force ${customer_stack_name}_ai-video-api --with-registry-auth;docker service update --force ${customer_stack_name}_ai-video-consumer --with-registry-auth;docker service ls | grep ${customer_stack_name}'
+                  PORT: '$prod_app_port'

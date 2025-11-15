@@ -1,0 +1,86 @@
+# 1. SSH to server
+ssh ${ssh_user}@${target_server}
+
+# 2. Create directory
+sudo mkdir -p /opt/ai-video
+sudo chown $(whoami):$(whoami) /opt/ai-video
+cd /opt/ai-video
+
+# 3. Create file
+cat > docker-compose.yml << 'EOF'
+version: '3.8'
+
+services:
+  ai-video-api:
+    image: ${image_repo}:latest
+    command: python app.py
+    ports:
+      - "5026:5026"
+    environment:
+      - PYTHONUNBUFFERED=1
+      - FLASK_ENV=production
+    volumes:
+      - ai-video-data:/app/videos
+    networks:
+      - ai-video-network
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      update_config:
+        parallelism: 1
+        delay: 10s
+        order: start-first
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ai-video-consumer:
+    image: ${image_repo}:latest
+    command: python kafka_consumer.py
+    environment:
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ai-video-data:/app/videos
+    networks:
+      - ai-video-network
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+      update_config:
+        parallelism: 1
+        delay: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  ai-video-data:
+    driver: local
+
+networks:
+  ai-video-network:
+    driver: overlay
+    attachable: true
+EOF
+
+# 4. Verify file created
+cat docker-compose.yml
+
+# 5. Set environment variable for testing
+export image_repo=your-registry-image-path
+
+# 6. Test deployment
+docker stack deploy --compose-file docker-compose.yml ai-video --with-registry-auth
+
+# 7. Check services
+docker stack services ai-video
